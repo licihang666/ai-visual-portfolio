@@ -54,6 +54,8 @@ jobs:
           done
           sed -i "s/video.src=work.video;/video.src=work.video+'?v=web2';/" site/index.html
           grep -Fq "video.src=work.video+'?v=web2';" site/index.html
+          sed -i 's|<title>AI Visual Works — Portfolio</title>|<title>李慈航的视觉作品集</title>|; s|<span class="logo-cn">视觉作品集</span>|<span class="logo-cn">李慈航的视觉作品集</span>|g' site/index.html
+          test "$(grep -c '李慈航的视觉作品集' site/index.html)" = 3
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
