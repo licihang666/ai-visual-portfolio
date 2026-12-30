@@ -25,6 +25,35 @@ jobs:
           echo '579d7a3dfa4280768fccbcdbcdcaafa28453cb6e9e41165864b3ff2cf2672bc8  portfolio-site.zip' | sha256sum -c -
           unzip -q portfolio-site.zip -d site
           test -f site/index.html
+      - name: Prepare phone-compatible web video
+        shell: bash
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends ffmpeg
+          fi
+          shopt -s nullglob
+          videos=(site/assets/*/*.mp4)
+          test "${#videos[@]}" = 8
+          for src in "${videos[@]}"; do
+            out="${src%.mp4}.web.mp4"
+            ffmpeg -hide_banner -loglevel error -nostdin -i "$src" -map 0:v:0 -map '0:a:0?' \
+              -vf "scale=w='min(960,iw)':h='min(960,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1" \
+              -c:v libx264 -profile:v main -pix_fmt yuv420p -preset fast -threads 4 -crf 24 \
+              -maxrate 1350k -bufsize 2700k -force_key_frames 'expr:gte(t,n_forced*2)' \
+              -c:a aac -b:a 96k -movflags +faststart "$out"
+            test "$(ffprobe -v error -select_streams v:0 -show_entries stream=codec_name -of csv=p=0 "$out")" = h264
+            if [ -n "$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$src")" ]; then
+              test "$(ffprobe -v error -select_streams a:0 -show_entries stream=codec_name -of csv=p=0 "$out")" = aac
+            fi
+            original_duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$src")
+            web_duration=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$out")
+            awk -v a="$original_duration" -v b="$web_duration" 'BEGIN { exit !(a>0 && b>0 && a-b<0.2 && b-a<0.2) }'
+            echo "$src: $(stat -c %s "$src") -> $(stat -c %s "$out") bytes"
+            mv -- "$out" "$src"
+          done
+          sed -i "s/video.src=work.video;/video.src=work.video+'?v=web2';/" site/index.html
+          grep -Fq "video.src=work.video+'?v=web2';" site/index.html
       - name: Upload website
         uses: actions/upload-pages-artifact@v4
         with:
