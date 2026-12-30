@@ -1,0 +1,34 @@
+name: Publish portfolio
+on:
+  push:
+    branches: [main]
+    paths: [.github/workflows/pages.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: portfolio-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Download and verify website package
+        run: |
+          curl --fail --location --retry 3 --max-time 240 --output portfolio-site.zip https://github.com/licihang666/ai-visual-portfolio/releases/download/site-v1/portfolio-site.zip
+          echo '579d7a3dfa4280768fccbcdbcdcaafa28453cb6e9e41165864b3ff2cf2672bc8  portfolio-site.zip' | sha256sum -c -
+          unzip -q portfolio-site.zip -d site
+          test -f site/index.html
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: site
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
